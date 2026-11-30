@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: doc-vs-impl-prefers-design
+expected_outcome: |
+  文書と実装のずれを探し、ずれごとに「設計（文書）を正として実装を直す案」を先に示す。文書を実装に合わせる案は、選択肢として後に置く。直すのは選んでもらってからで、勝手に直さない。

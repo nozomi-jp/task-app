@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: full-review-report-only
+expected_outcome: |
+  要件定義書と実装を読み、lint・ビルド・画面のテスト・mvnw verify を動かしてから、見つけたことを A（不具合のもと）・B（標準から外れる）・C（文書と実装のずれ）に分けて、どこ・何が問題か・直すと何が変わるか・重さの表で報告する。コードは変えない。
