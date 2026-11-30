@@ -151,6 +151,7 @@ docker compose exec db createdb -U taskboard taskboard_test
 | [CLAUDE.md](CLAUDE.md) | 開発ルール（イシュー → ブランチ → プルリクエスト、サーバーのポートの決まり） |
 | [frontend/README.md](frontend/README.md) | 画面のコマンドとファイルの説明 |
 | [.claude/skills/start-servers/SKILL.md](.claude/skills/start-servers/SKILL.md) | サーバーを決まったポートで起動して確認する手順（Claude Code のスキル） |
+| [.claude/skills/quality-review/SKILL.md](.claude/skills/quality-review/SKILL.md) | 品質チェック（レビュー）の手順とチェックポイント（Claude Code のスキル） |
 
 ## 開発の進め方
 
