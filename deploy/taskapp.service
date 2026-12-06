@@ -1,0 +1,23 @@
+# =============================================================
+# Spring Boot を、EC2 のサービス（systemd）として動かす設定
+# EC2 の /etc/systemd/system/taskapp.service に置く。
+# サーバーが起動したら自動で動き、止まったら 5 秒後に動かし直す。
+# RDS の住所・ユーザー・パスワードは /etc/taskapp.env（EC2 の中だけ。Git に入れない）から読む。
+# Spring Boot は 127.0.0.1:8080 で待つ（application.properties のまま）。外からは Nginx 経由でだけ届く。
+# EC2 はメモリが約 900MB なので、Java が使うメモリを 384MB までにする。
+# =============================================================
+
+[Unit]
+Description=TaskBoard (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ec2-user
+EnvironmentFile=/etc/taskapp.env
+ExecStart=/usr/bin/java -Xms128m -Xmx384m -jar /opt/taskapp/app.jar
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

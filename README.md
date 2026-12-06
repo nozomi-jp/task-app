@@ -135,6 +135,7 @@ docker compose exec db createdb -U taskboard taskboard_test
 ├── docs/requirements/   要件定義書
 ├── docs/aws-deployment-guide.md  AWS デプロイ手順書
 ├── terraform/           AWS の設計図（Terraform）
+├── deploy/              AWS の EC2 へのデプロイ（.\deploy\deploy.ps1）
 ├── prototype/           画面の試作品（見た目の参考。アプリ本体では使わない）
 ├── frontend/            画面（React ＋ TypeScript）
 │   └── src/             App.tsx（ボード画面全体）、components/（部品）、api/（API を呼ぶ処理）、types.ts（データの形）

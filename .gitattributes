@@ -6,3 +6,7 @@
 *.tf text eol=lf
 *.tfvars text eol=lf
 *.hcl text eol=lf
+
+# EC2（Linux）に送る設定ファイルも LF に固定する
+deploy/*.service text eol=lf
+deploy/nginx/*.conf text eol=lf
