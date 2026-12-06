@@ -133,6 +133,8 @@ docker compose exec db createdb -U taskboard taskboard_test
 ├── CLAUDE.md            Claude Code が守る開発ルール
 ├── compose.yaml         データベース（PostgreSQL）を Docker で動かす設定
 ├── docs/requirements/   要件定義書
+├── docs/aws-deployment-guide.md  AWS デプロイ手順書
+├── terraform/           AWS の設計図（Terraform）
 ├── prototype/           画面の試作品（見た目の参考。アプリ本体では使わない）
 ├── frontend/            画面（React ＋ TypeScript）
 │   └── src/             App.tsx（ボード画面全体）、components/（部品）、api/（API を呼ぶ処理）、types.ts（データの形）
@@ -147,6 +149,7 @@ docker compose exec db createdb -U taskboard taskboard_test
 
 | 文書 | 内容 |
 | --- | --- |
+| [AWS デプロイ手順書](docs/aws-deployment-guide.md) | AWS に Terraform で置く手順（AWS・Terraform・IaC の解説つき） |
 | [要件定義書](docs/requirements/README.md) | 何を作るか、画面・API・データベースの設計、運用、技術の選定、受入テスト、開発の計画 |
 | [CLAUDE.md](CLAUDE.md) | 開発ルール（イシュー → ブランチ → プルリクエスト、サーバーのポートの決まり） |
 | [frontend/README.md](frontend/README.md) | 画面のコマンドとファイルの説明 |

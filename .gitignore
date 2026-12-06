@@ -1,2 +1,12 @@
 # データベースのバックアップ（NFR-26）。自分のデータが入っているので、Git に入れない
 *.dump
+
+# Terraform（terraform/）
+# 記録（tfstate）には、作ったものの情報やパスワードが入るので、Git に入れない
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# 自分の家のネットの住所などの値（見本の terraform.tfvars.example だけ Git に入れる）
+terraform/terraform.tfvars

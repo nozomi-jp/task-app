@@ -1,0 +1,250 @@
+# AWS デプロイ手順書（Terraform）
+
+タスク管理アプリを、AWS（Amazon のクラウド）に置いて動かすための手順書です。AWS も Terraform も初めての人が、上から順に読めば同じことができるように書いています。
+
+- 対象：このリポジトリ（task-app）の `terraform/` フォルダ
+- 進め方：講義の指示に合わせて、**段階的に**作る
+
+| 段階 | 作るもの | 確かめること | 状態 |
+| --- | --- | --- | --- |
+| 1 | EC2 サーバー1台（Java 25・Nginx） | SSH で入れる、`java -version` が 25、ポート 80 で Nginx の初期画面 | 済み（2026-12-06） |
+| 2 | RDS（PostgreSQL） | EC2 からだけつながる | これから |
+| 3 | アプリを置く（デプロイ） | ブラウザでアプリが使える | これから |
+
+---
+
+## 1. 言葉の解説
+
+### AWS・クラウド
+
+| 言葉 | 意味 | たとえ |
+| --- | --- | --- |
+| AWS | Amazon が貸しているコンピューター（クラウド） | Amazon のパソコンを借りる |
+| デプロイ | 作ったアプリを、使える場所に置いて動かすこと | お店を開店する |
+| マネジメントコンソール | AWS をブラウザの画面で操作するところ | 窓口で手続きする |
+| AWS CLI | AWS をコマンドで操作する道具 | 電話で手続きする |
+| リージョン | AWS のデータセンターがある地域（東京・シドニーなど） | お店の支店 |
+
+### IaC と Terraform
+
+| 言葉 | 意味 | たとえ |
+| --- | --- | --- |
+| IaC（Infrastructure as Code） | サーバーなどの構成を、文字の設計図で管理すること | 家の設計図。同じ図面なら何度でも同じ家が建つ |
+| Terraform | 設計図（`.tf` ファイル）を読んで、AWS に本物を作る・消す道具 | 設計図どおりに建ててくれる工務店 |
+| プロバイダ（provider） | Terraform が AWS などと話すための部品 | 通訳さん |
+| tfstate | Terraform が「今、何を作ったか」を覚えておく記録 | 工事の台帳 |
+
+IaC のよいところ：画面を手でいじると「何をしたか」が残りませんが、設計図なら **Git で記録・レビュー**でき、**1つのコマンドで作り直し・消す**ことができます。
+
+### ネットワークとサーバー（`terraform/` で作るもの）
+
+| 言葉 | 意味 | たとえ | ファイル |
+| --- | --- | --- | --- |
+| サーバー | ほかのコンピューターに、サービスを届けるコンピューター | お店 | — |
+| EC2 | AWS から借りる、インターネット上のパソコン | 貸し店舗 | `ec2.tf` |
+| VPC | AWS の中の、自分専用のネットワーク | 塀で囲った自分の土地 | `vpc.tf` |
+| パブリックサブネット | インターネットとつながる区画 | 大通りに面した区画 | `vpc.tf` |
+| インターネットゲートウェイ | VPC とインターネットの出入り口 | 塀の門 | `vpc.tf` |
+| ルートテーブル | 通信の行き先の道案内（「外へは門へ」） | 案内板 | `vpc.tf` |
+| セキュリティグループ | サーバーの入り口の見張り番（ファイアウォール） | 入り口の警備員 | `security_groups.tf` |
+| ポート番号 | サーバーのドアの番号（22＝SSH、80＝Web 画面、8080＝Spring Boot） | お店のドアの番号 | `security_groups.tf` |
+
+### 認証
+
+| 言葉 | 意味 | たとえ |
+| --- | --- | --- |
+| ルートユーザー | AWS アカウントの持ち主。何でもできる。ふだんは使わない | 社長 |
+| IAM ユーザー | アカウントの中に作る作業用のユーザー | 社員証を持った社員 |
+| ロール | 「この役割の人は、これができる」という名札。期限つきで借りる | 腕章 |
+| アクセスキー | プログラムが AWS に入るための ID とパスワード。消すまで使える | 家の合鍵 |
+| `aws login` | ブラウザのログインを使い、期限つきの認証情報をパソコンに渡す | ホテルのカードキー |
+
+---
+
+## 2. 準備（1回だけ）
+
+### 2-1. 道具を入れる
+
+| 道具 | 版（2026-12-03） | 入れ方 |
+| --- | --- | --- |
+| AWS CLI | 2.43.1 | `winget install --id Amazon.AWSCLI --exact` |
+| Terraform | 1.17.2 | `winget install --id Hashicorp.Terraform --exact` |
+| jq（JSON から必要なところを取り出す） | 1.8.2 | `winget install --id jqlang.jq --exact` |
+| Docker | 29.9.3 | もともと入っている |
+
+入れたあとは、VS Code を一度閉じて開き直す（新しい道具を見つけられるように）。
+
+### 2-2. AWS に認証する（`aws login`）
+
+このアカウントは、AWS の新しい「プロジェクト」のしくみ（Builder ID で入る、無料プラン）です。
+
+- プロジェクト「Idea Incubator」は**シドニー（`ap-southeast-2`）**に作られていて、地域は変えられない
+- IAM ユーザーを作ろうとすると、有料プランへの切り替えをすすめられるので、**IAM ユーザーとアクセスキーは作らない**
+- 代わりに `aws login` を使う（アクセスキーを作らないので、もれる心配が少ない）
+
+```
+aws login --region ap-southeast-2
+```
+
+1. ブラウザが開くので、「Idea Incubator」のカードを押す（右下の「×」は押さない）
+2. ターミナルで地域を聞かれたら Enter（`ap-southeast-2`）
+3. 「AI のコーディング道具に AWS の設定をするか」と聞かれたら `n`
+
+出力の形を講義と同じ `json` にそろえる：
+
+```
+aws configure set output json
+```
+
+確かめる：
+
+```
+aws sts get-caller-identity
+aws configure list
+aws configure get output
+```
+
+`AccountFullAccessRole` と出れば OK。**時間がたつと期限が切れる**ので、「Your session has expired」と出たら `aws login --region ap-southeast-2` をやり直す。
+
+講義の動画は、IAM ユーザーのアクセスキーを `aws configure` に入れる方法。目的（パソコンから AWS を操作できるようにする）は同じ。
+
+### 2-3. SSH の鍵を作る
+
+サーバーに入るための鍵。AWS のアクセスキーとは別物。
+
+```
+ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\taskapp-aws -C taskapp-aws
+```
+
+- `taskapp-aws`：秘密の鍵（パソコンから出さない）
+- `taskapp-aws.pub`：公開の鍵（Terraform が AWS に渡す）
+
+### 2-4. 自分の家のネットの住所を書く
+
+```
+cd terraform
+copy terraform.tfvars.example terraform.tfvars
+(Invoke-RestMethod https://checkip.amazonaws.com).Trim()
+```
+
+出てきた住所を、`terraform.tfvars` の `my_ip` に書く。**このファイルは Git に入れない**（`.gitignore` 済み）。
+
+---
+
+## 3. 段階1：EC2 サーバー
+
+### 3-1. 構成
+
+```
+自分の家（my_ip）
+   │ インターネット
+   ▼
+[インターネットゲートウェイ]（門）
+   │ ルートテーブル：外へは門へ
+   ▼
+VPC 10.0.0.0/16（シドニー）
+ ├ パブリックサブネット1（ap-southeast-2a）
+ │   └ セキュリティグループ：my_ip/32 からの 22・80・8080 だけ通す
+ │       └ EC2（t3.micro・Amazon Linux 2023・Java 25・Nginx）
+ └ パブリックサブネット2（ap-southeast-2b）：今は空。段階2の RDS が2つの区画を必要とするため
+```
+
+講義の最初の案（ALB・ECS・NAT ゲートウェイ・RDS・S3・CloudFront）は、個人の課題には重たく、月に数千円以上かかるので使わない。
+
+| ファイル | 中身 |
+| --- | --- |
+| `main.tf` | Terraform と AWS プロバイダの設定（シドニー） |
+| `variables.tf` | 変えられる値（地域、名前、サーバーの大きさ、家の住所、公開の鍵の場所） |
+| `vpc.tf` | VPC・インターネットゲートウェイ・パブリックサブネット2つ・ルートテーブル |
+| `security_groups.tf` | 22（SSH）・80（Nginx）・8080（Spring Boot）を、家の住所からだけ |
+| `ec2.tf` | EC2 1台。起動時に Java 25（Amazon Corretto）と Nginx を入れる |
+| `outputs.tf` | サーバーの住所・SSH のコマンド・URL |
+| `terraform.tfvars.example` | `terraform.tfvars` の見本 |
+
+サーバーの大きさは、無料プランで使えるものを AWS に聞いて決めた（講義の t2.micro は、このアカウントの一覧になかった）：
+
+```
+aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true --query "InstanceTypes[].InstanceType" --output text
+```
+
+### 3-2. 作る
+
+```
+cd terraform
+terraform init
+terraform fmt
+terraform validate
+terraform plan -out=stage1.tfplan
+```
+
+`plan` は「何を作るか」を見せるだけで、何も作らない。中身を確かめてから作る：
+
+```
+terraform apply stage1.tfplan
+```
+
+段階1では 14 個できる（VPC・ゲートウェイ・サブネット2つ・ルートテーブルと貼り付け2つ・セキュリティグループと入口3つ・出口1つ・鍵・EC2）。最後に住所と URL が出る。
+
+### 3-3. 確かめる
+
+1〜2 分待って、Java と Nginx が入ってから：
+
+```
+ssh -i $env:USERPROFILE\.ssh\taskapp-aws ec2-user@（EC2 の住所）
+```
+
+サーバーの中で：
+
+```
+java -version
+systemctl is-active nginx
+```
+
+結果（2026-12-06）：
+
+| 確かめたこと | 結果 |
+| --- | --- |
+| SSH で入れる | OK |
+| `java -version` | 25.0.5.1（Amazon Corretto） |
+| Nginx | active（1.30.8） |
+| パソコンのブラウザで `http://（EC2 の住所）` | 「Welcome to nginx!」が出た |
+| セキュリティグループ | 22・80・8080 とも、家の住所（/32）からだけ |
+
+---
+
+## 4. お金
+
+- このアカウントは無料プラン（2027-06-01 まで、クレジット 100 ドル）。使った分はクレジットから引かれる
+- 段階1でお金が減るのは、EC2 と、外から見える住所（パブリック IPv4）だけ。VPC・サブネット・ゲートウェイ・セキュリティグループは無料
+- 使わないときは、消す（下の 5）。設計図があるので、`terraform apply` でいつでも同じものを作り直せる
+- RDS（段階2）は EC2 よりクレジットの減りが速い
+
+## 5. 消す
+
+```
+cd terraform
+terraform plan -destroy
+terraform destroy
+```
+
+`terraform destroy` は、設計図で作ったものを**全部**消す。消す前に、何が消えるかの一覧を必ず確かめる。
+
+## 6. 困ったとき
+
+| 症状 | 原因 | 直し方 |
+| --- | --- | --- |
+| `Your session has expired` | `aws login` の期限切れ | `aws login --region ap-southeast-2` |
+| SSH やブラウザでつながらなくなった | 家のネットの住所が変わった（ルーターの再起動など） | `terraform.tfvars` の `my_ip` を書き換えて `terraform plan` → `apply` |
+| `aws login` で地域のエラー | プロジェクトの地域とちがう | `--region ap-southeast-2` を付ける |
+| PowerShell で `-out=…` がエラー | PowerShell が `=` のあとを分けてしまう | `"-out=stage1.tfplan"` のように引用符でかこむ |
+
+## 7. Git に入れないもの
+
+| もの | 理由 |
+| --- | --- |
+| `terraform/terraform.tfvars` | 家のネットの住所 |
+| `*.tfstate`・`*.tfplan` | 作ったものの記録。段階2からはデータベースのパスワードも入る |
+| `terraform/.terraform/` | ダウンロードした部品 |
+| `~/.ssh/taskapp-aws`・`~/.aws/` | 鍵と認証情報（リポジトリの外にある） |
+
+`terraform/.terraform.lock.hcl`（プロバイダの版の固定）は Git に入れる。

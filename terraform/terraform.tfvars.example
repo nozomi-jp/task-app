@@ -1,0 +1,5 @@
+# 見本。これをコピーして terraform.tfvars という名前にし、自分の値を書く。
+# terraform.tfvars は Git に入れない（.gitignore 済み）。
+
+# 自分の家のネットの住所。PowerShell で (Invoke-RestMethod https://checkip.amazonaws.com).Trim() と打つと分かる
+my_ip = "203.0.113.10"
