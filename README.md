@@ -1,6 +1,6 @@
 # タスク管理アプリ（task-app）
 
-リストとカードでタスクを管理する、Trello 風のシンプルな Web アプリです。自分ひとりが、自分のパソコンの中だけで使います（ログイン・共有・インターネットへの公開はしません）。
+リストとカードでタスクを管理する、Trello 風のシンプルな Web アプリです。自分ひとりが使います。自分のパソコンの中で動かすほか、講座の課題として AWS にも置いています（AWS でも、開けるのは自分の家のネットからだけです。ログイン・共有・だれでも見られる公開はしません）。
 
 ボードは1枚。「ToDo」「進行中」「完了」などのリストを横に並べ、その中にカード（タスク）を並べます。カードには期限と優先度を付けられます。
 
@@ -10,6 +10,7 @@
 
 | 部分 | 状態 |
 | --- | --- |
+| AWS | ✅ Terraform で、シドニーに EC2（Nginx・Spring Boot）と RDS（PostgreSQL）を作り、アプリをデプロイした。開けるのは自分の家のネットからだけ |
 | データベース（PostgreSQL） | ✅ Docker で動く。テーブル（`lists`・`cards`）と最初の3つのリストを自動で作る |
 | バックエンド（API） | ✅ `GET /api/board` でボード全体を返す（検索）<br>✅ `POST /api/lists` でリストを一番最後に追加し（登録）、`PATCH /api/lists/{id}` で名前を変え（更新）、`DELETE /api/lists/{id}` で中のカードごと消す（削除）<br>✅ `POST /api/lists/{id}/cards` でカード（タイトル・説明・優先度・期限・ラベル）をリストの一番下に追加する（登録）。ルールに合わない値は 400、ないリストは 404<br>✅ `PATCH /api/cards/{id}` でカードの内容を、`PUT /api/cards/{id}/position` でカードの場所（ステータス・並び順）を変える（更新）<br>✅ `DELETE /api/cards/{id}` でカードを消す（削除。データベースから行ごとなくなる）<br>✅ `POST /api/lists/{id}/sort` でリストの中のカードを並べ替える |
 | 画面 | ✅ ボードを表示する。期限・優先度の印に色が付く<br>✅ 「+ カードを追加」でダイアログを開き、タイトル・説明・優先度・期限日・ラベルを入力してカードを登録できる（「保存」かタイトルの欄で Enter）<br>✅ カードをクリックすると詳細画面が開き、内容・ステータス・優先度・期限を変えられる<br>✅ カードをつかんで、別のリストへ移したり（ステータスの更新）、同じリストの中で並べ替えたりできる<br>✅ カードにマウスを乗せると出る「×」で、カードを削除できる。左下の「元に戻す」か Ctrl + Z で戻せる<br>✅ リスト名の右の「期限 ⇅」「優先度 ⇅」で、カードを期限順・優先度順に並べ替えられる（もう一度押すと反対の順）<br>✅ 上の検索の欄（Ctrl + F）で、タイトル・説明からカードを探せる<br>✅ カードにラベル（6色）を付け、色の丸のボタンで絞り込める<br>✅ 「+ リストを追加」で、リストを足せる。リスト名を押すと名前を変えられ、「×」で消せる（カードが入っているときは確認が出る）<br>保存に失敗したら右上に赤い字で理由を出す |
@@ -110,6 +111,22 @@ npm.cmd run dev
 
 困ったときは [要件定義書 ⑤ の 12.5「障害時の対応」](docs/requirements/05-nfr-operations-tech.md) を見てください。
 
+## AWS に置く（講座の課題）
+
+```
+自分の家のブラウザ ──80──→ EC2（Nginx → Spring Boot）──5432──→ RDS（PostgreSQL）
+                    （AWS シドニー。入れるのは自分の家の住所から 22・80 だけ）
+```
+
+| やること | コマンド |
+| --- | --- |
+| AWS にログイン | `aws login --region ap-southeast-2` |
+| AWS に作る | `terraform` フォルダで `terraform init` → `terraform plan` → `terraform apply` |
+| アプリを置く | リポジトリのフォルダで `.\deploy\deploy.ps1` |
+| 消す | `terraform` フォルダで `terraform destroy` |
+
+構成図・設計値は[要件定義書 ④ の 8.3](docs/requirements/04-system-design.md)、準備から消し方までの流れと困ったときは[要件定義書 ⑤ の 12.8](docs/requirements/05-nfr-operations-tech.md)にあります。
+
 ## 自動テストと自動チェック
 
 | 部分 | フォルダ | コマンド |
@@ -133,7 +150,6 @@ docker compose exec db createdb -U taskboard taskboard_test
 ├── CLAUDE.md            Claude Code が守る開発ルール
 ├── compose.yaml         データベース（PostgreSQL）を Docker で動かす設定
 ├── docs/requirements/   要件定義書
-├── docs/aws-deployment-guide.md  AWS デプロイ手順書
 ├── terraform/           AWS の設計図（Terraform）
 ├── deploy/              AWS の EC2 へのデプロイ（.\deploy\deploy.ps1）
 ├── prototype/           画面の試作品（見た目の参考。アプリ本体では使わない）
@@ -150,7 +166,6 @@ docker compose exec db createdb -U taskboard taskboard_test
 
 | 文書 | 内容 |
 | --- | --- |
-| [AWS デプロイ手順書](docs/aws-deployment-guide.md) | AWS に Terraform で置く手順（AWS・Terraform・IaC の解説つき） |
 | [要件定義書](docs/requirements/README.md) | 何を作るか、画面・API・データベースの設計、運用、技術の選定、受入テスト、開発の計画 |
 | [CLAUDE.md](CLAUDE.md) | 開発ルール（イシュー → ブランチ → プルリクエスト、サーバーのポートの決まり） |
 | [frontend/README.md](frontend/README.md) | 画面のコマンドとファイルの説明 |

@@ -136,6 +136,34 @@ Docker Desktop は、Windows にサインインすると自動で起動するよ
 - ドラッグ・キーボード・ダイアログなどの画面の操作は、自動テストに入れていない（受入テストで試す）
 - 人の目で見る品質チェック（レビュー）は、Claude Code のスキル `quality-review` の手順とチェックポイントで行う（v2.31）。自動チェック・自動テストは、その手順の中でも動かす
 
+### 12.8 AWS（作る・デプロイする・消す）
+
+AWS の構成は 8.3。ここでは流れだけを書きます（コマンドのくわしい書き方は、`terraform/`・`deploy/` のファイルの先頭の説明を見る）。
+
+| 順番 | やること | 内容 |
+| --- | --- | --- |
+| 1 | 道具を入れる（1回だけ） | AWS CLI・Terraform・jq（`winget` で入れる。版は 13.4） |
+| 2 | AWS にログインする | `aws login --region ap-southeast-2`。ブラウザでプロジェクトを選ぶ。期限があるので、「期限が切れた」と出たらやり直す |
+| 3 | SSH の鍵を作る（1回だけ） | `ssh-keygen` で `~/.ssh/taskapp-aws` を作る。秘密の鍵はパソコンから出さない |
+| 4 | 自分の家の住所を書く | `terraform/terraform.tfvars.example` を `terraform.tfvars` にコピーし、`my_ip` を書く（Git に入れない） |
+| 5 | AWS に作る | `terraform/` で `init` → `plan`（何を作るかを見るだけ）→ 中身を確かめてから `apply` |
+| 6 | アプリを置く | リポジトリのフォルダで `.\deploy\deploy.ps1`。ビルド → 送る → 設定 → 起動 → 確認までを行う。アプリを変えたときも、これをやり直す |
+| 7 | 開く | ブラウザで `http://（EC2 の住所）`（住所は `terraform output web_url`） |
+| 8 | 消す | 使わないときは `terraform plan -destroy` で消えるものを確かめてから `terraform destroy`。5・6 で同じ形に戻せる（カードのデータは消える） |
+
+**お金**：AWS の無料プラン（クレジット）から引かれるのは、EC2・外から見える住所・RDS。VPC・サブネット・ゲートウェイ・セキュリティグループは無料。使わない日は消す。
+
+**困ったとき**
+
+| 症状 | 原因 | 対応 |
+| --- | --- | --- |
+| 「Your session has expired」 | `aws login` の期限切れ | 2 をやり直す |
+| SSH やブラウザでつながらなくなった | 自分の家の住所が変わった（ルーターの再起動など） | 4 の `my_ip` を書き換えて、5 をやり直す |
+| ブラウザに「Welcome to nginx!」が出る | ブラウザが古い画面を覚えている | Ctrl ＋ F5 |
+| `plan` で、変えていない EC2 の起動時の命令（user_data）が変わると出る | `.tf` の改行が CRLF になった | `.gitattributes` で LF に固定している。そのまま `apply` すると EC2 が作り直されるので、改行を直してから `plan` |
+| `apply` を途中で止めた | AWS にはあるのに、tfstate にのっていないものがある | `terraform import` で記録に取りこんでから `plan` |
+| アプリが動かない | Spring Boot の起動に失敗した | EC2 に SSH で入り、`sudo journalctl -u taskapp` を見る |
+
 ## 13. 技術選定
 
 v2.0で、発注者から次の指定がありました。
@@ -246,9 +274,20 @@ v2.0で、発注者から次の指定がありました。
 （リポジトリ）
 ├── compose.yaml                 データベース（PostgreSQL）を Docker で動かす設定
 ├── docs/requirements/           要件定義書
-├── docs/aws-deployment-guide.md AWS デプロイ手順書（Terraform。v2.32）
-├── terraform/                   AWS の設計図（IaC。VPC・セキュリティグループ・EC2・RDS）
-├── deploy/                      AWS の EC2 へのデプロイ（スクリプト・Nginx と Spring Boot の設定。v2.34）
+├── terraform/                   AWS の設計図（IaC。8.3）
+│   ├── main.tf                  Terraform と AWS プロバイダの設定
+│   ├── variables.tf             変えられる値（地域・サイズ・自分の家の住所など）
+│   ├── terraform.tfvars.example 値の見本（本物の terraform.tfvars は Git に入れない）
+│   ├── vpc.tf                   VPC・サブネット・インターネットゲートウェイ・ルートテーブル
+│   ├── security_groups.tf       EC2 と RDS のセキュリティグループ
+│   ├── ec2.tf                   EC2（Java・Nginx を入れる）
+│   ├── rds.tf                   RDS（PostgreSQL）とパスワード
+│   ├── outputs.tf               作ったあとに表示する値（住所・URL など）
+│   └── .terraform.lock.hcl      プロバイダの版の固定
+├── deploy/                      AWS の EC2 へのデプロイ（12.8）
+│   ├── deploy.ps1               デプロイのスクリプト
+│   ├── taskapp.service          Spring Boot をサービス（systemd）にする設定
+│   └── nginx/taskapp.conf       Nginx の設定（画面の配信と /api の中継）
 ├── prototype/                   画面プロトタイプ（見た目の参考。アプリ本体では使わない）
 ├── frontend/                    画面（React）
 │   ├── package.json             使うライブラリの一覧
