@@ -17,6 +17,17 @@ output "web_url" {
   value       = "http://${aws_instance.app.public_ip}"
 }
 
+output "db_endpoint" {
+  description = "RDS の住所（VPC の中からだけ使える）"
+  value       = aws_db_instance.main.address
+}
+
+output "db_password" {
+  description = "RDS のパスワード。terraform output -raw db_password で見る（画面に出さない）"
+  value       = random_password.db.result
+  sensitive   = true
+}
+
 output "api_url" {
   description = "Spring Boot の URL（ポート 8080）。段階3でアプリを置いたあとに使える"
   value       = "http://${aws_instance.app.public_ip}:8080"
