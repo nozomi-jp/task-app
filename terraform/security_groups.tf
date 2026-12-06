@@ -1,9 +1,10 @@
 # =============================================================
 # セキュリティグループ（AWS のファイアウォール。サーバーの入り口の見張り番）
-# EC2 に入ってよいのは、自分の家のネット（my_ip）から、次の3つのポートだけ。
+# EC2 に入ってよいのは、自分の家のネット（my_ip）から、次の2つのポートだけ。
 #   22   … SSH（サーバーに入って作業する）
-#   80   … 画面（Nginx が受ける。講義動画と同じ形）
-#   8080 … アプリ（Spring Boot の API）
+#   80   … 画面と API（Nginx が受け、/api は同じ EC2 の Spring Boot に中継する。講義動画と同じ形）
+# Spring Boot（8080）は EC2 の中からだけ受け付けるので、外には開けない（段階3で 8080 を外した）。
+# 注意：description（説明）を変えると、Terraform はセキュリティグループを作り直すので、変えない。
 # =============================================================
 
 resource "aws_security_group" "ec2" {
@@ -30,15 +31,6 @@ resource "aws_vpc_security_group_ingress_rule" "http" {
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-}
-
-resource "aws_vpc_security_group_ingress_rule" "app" {
-  security_group_id = aws_security_group.ec2.id
-  description       = "App (Spring Boot API) from my IP"
-  cidr_ipv4         = "${var.my_ip}/32"
-  ip_protocol       = "tcp"
-  from_port         = 8080
-  to_port           = 8080
 }
 
 # サーバーから外へ出る通信（Java などをダウンロードするため）は、すべて許す

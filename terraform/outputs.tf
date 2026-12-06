@@ -13,7 +13,7 @@ output "ssh_command" {
 }
 
 output "web_url" {
-  description = "画面の URL（Nginx、ポート 80）。段階1では Nginx の初期画面が出る"
+  description = "アプリの URL（Nginx、ポート 80）。deploy/deploy.ps1 でデプロイしたあとに開ける"
   value       = "http://${aws_instance.app.public_ip}"
 }
 
@@ -26,9 +26,4 @@ output "db_password" {
   description = "RDS のパスワード。terraform output -raw db_password で見る（画面に出さない）"
   value       = random_password.db.result
   sensitive   = true
-}
-
-output "api_url" {
-  description = "Spring Boot の URL（ポート 8080）。段階3でアプリを置いたあとに使える"
-  value       = "http://${aws_instance.app.public_ip}:8080"
 }

@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 1 | EC2 サーバー1台（Java 25・Nginx） | SSH で入れる、`java -version` が 25、ポート 80 で Nginx の初期画面 | 済み（2026-12-06） |
 | 2 | RDS（PostgreSQL 18.7） | EC2 からだけつながる、パソコンからはつながらない | 済み（2026-12-06） |
-| 3 | アプリを置く（デプロイ） | ブラウザでアプリが使える | これから |
+| 3 | アプリを置く（デプロイ） | ブラウザでアプリが使える、RDS に保存される、再起動しても残る | 済み（2026-12-06） |
 
 ---
 
@@ -156,7 +156,7 @@ VPC 10.0.0.0/16（シドニー）
 | `main.tf` | Terraform と AWS プロバイダの設定（シドニー） |
 | `variables.tf` | 変えられる値（地域、名前、サーバーの大きさ、家の住所、公開の鍵の場所） |
 | `vpc.tf` | VPC・インターネットゲートウェイ・パブリックサブネット2つ・ルートテーブル |
-| `security_groups.tf` | EC2：22（SSH）・80（Nginx）・8080（Spring Boot）を、家の住所からだけ。RDS：5432 を EC2 からだけ（段階2） |
+| `security_groups.tf` | EC2：22（SSH）・80（Nginx）を、家の住所からだけ（8080 は段階3で外した）。RDS：5432 を EC2 からだけ（段階2） |
 | `ec2.tf` | EC2 1台。起動時に Java 25（Amazon Corretto）と Nginx を入れる |
 | `outputs.tf` | サーバーの住所・SSH のコマンド・URL・RDS の住所・RDS のパスワード（画面には出さない） |
 | `rds.tf` | RDS（段階2）：パスワード・DB サブネットグループ・RDS 本体 |
@@ -282,14 +282,73 @@ psql -h（RDS の住所） -U taskboard -d taskboard
 
 ---
 
-## 5. お金
+## 5. 段階3：アプリを置く（デプロイ）
+
+### 5-1. 構成
+
+```
+自分のブラウザ ──80──→ EC2
+                        ├ Nginx（80）
+                        │   ├ 画面のファイル（/opt/taskapp/web）をそのまま返す
+                        │   └ /api/ で始まる依頼 → Spring Boot（127.0.0.1:8080）へ中継
+                        └ Spring Boot（EC2 の中からだけ。サービスとして動く）
+                              │ 5432
+                              ▼
+                            RDS（PostgreSQL 18.7）
+```
+
+- 画面と API が**同じ入り口（ポート 80）**なので、CORS（ちがう住所どうしの通信の制限）の問題が起きない。アプリのコードは変えていない
+- Spring Boot は `application.properties` のまま 127.0.0.1:8080 で待つ。外からは Nginx 経由でだけ届くので、セキュリティグループの 8080 は外した
+- RDS の住所・ユーザー・パスワードは、EC2 の中の `/etc/taskapp.env`（root だけが読める）に置く。Git には入れない。講義の動画は `application-prod.yml` にパスワードを書いているが、ここではファイルに書かない
+- 最初の起動で、Flyway が RDS にテーブルと最初の3つのリストを作る
+
+| ファイル（`deploy/`） | 中身 |
+| --- | --- |
+| `deploy.ps1` | デプロイのスクリプト（ビルド → 送る → 設定 → 起動 → 確認） |
+| `taskapp.service` | Spring Boot をサービス（systemd）にする設定。起動時に自動で動き、止まったら動かし直す。Java のメモリは 384MB まで |
+| `nginx/taskapp.conf` | Nginx の設定（`/api/` の中継と、画面のファイルの場所）。Amazon Linux の Nginx が最初から読みこむ `/etc/nginx/default.d/` に置く |
+
+### 5-2. デプロイする
+
+リポジトリのフォルダで、PowerShell から：
+
+```
+.\deploy\deploy.ps1
+```
+
+| 順番 | スクリプトがすること |
+| --- | --- |
+| 1 | 画面（`npm run build`）とバックエンド（`mvnw package`）をビルドする |
+| 2 | Terraform の記録から、EC2 の住所・RDS の住所・パスワードを読む（パスワードは画面に出さない） |
+| 3 | `.jar`・画面のファイル・設定ファイルを、`scp` で EC2 に送る。RDS の設定は、パスワードを含むので SSH の入力で渡す |
+| 4 | EC2 で設定を置き、Spring Boot（サービス）と Nginx を動かし直す |
+| 5 | EC2 の中から、Spring Boot・Nginx 経由の API・画面が 200 を返すか確かめる |
+
+もうビルドしてあるときは `.\deploy\deploy.ps1 -SkipBuild`。画面のファイルは毎回 `/opt/taskapp/releases/web-（日時）` に置き、`/opt/taskapp/web` をそこに向け直す。
+
+### 5-3. 確かめる
+
+結果（2026-12-06）：
+
+| 確かめたこと | 結果 |
+| --- | --- |
+| ブラウザで `http://（EC2 の住所）` | アプリのボードが出た |
+| カードの追加・移動・削除 | できた。EC2 から `psql` で見ると、RDS に入っている |
+| 外から 8080 | 届かない（8080 のドアを外した。Spring Boot も EC2 の中からだけ受け付ける） |
+| EC2 を再起動 | Spring Boot と Nginx が自動で起動し、カードも残っていた |
+
+ブラウザで、前に見た「Welcome to nginx!」が出るときは、ブラウザが覚えている古い画面。**Ctrl ＋ F5** で読み直す。
+
+---
+
+## 6. お金
 
 - このアカウントは無料プラン（2027-06-01 まで、クレジット 100 ドル）。使った分はクレジットから引かれる
 - 段階1でお金が減るのは、EC2 と、外から見える住所（パブリック IPv4）だけ。VPC・サブネット・ゲートウェイ・セキュリティグループは無料
 - 使わないときは、消す（下の 5）。設計図があるので、`terraform apply` でいつでも同じものを作り直せる
 - RDS（段階2）は EC2 よりクレジットの減りが速い（つけっぱなしで、月に十数ドルぶんくらいの見込み）。使わない日は消す
 
-## 6. 消す
+## 7. 消す
 
 ```
 cd terraform
@@ -299,7 +358,7 @@ terraform destroy
 
 `terraform destroy` は、設計図で作ったものを**全部**消す。消す前に、何が消えるかの一覧を必ず確かめる。
 
-## 7. 困ったとき
+## 8. 困ったとき
 
 | 症状 | 原因 | 直し方 |
 | --- | --- | --- |
@@ -308,9 +367,12 @@ terraform destroy
 | `aws login` で地域のエラー | プロジェクトの地域とちがう | `--region ap-southeast-2` を付ける |
 | `plan` で、変えていない EC2 の `user_data` が変わると出る | `.tf` ファイルの改行が CRLF（Windows 式）になった | `.gitattributes` で `*.tf` を LF に固定する（済み）。そのまま `apply` すると EC2 が再起動して住所が変わる |
 | `apply` を途中で止めた | 記録にのっていないものがある | 4-4 の `terraform import` |
+| ブラウザに「Welcome to nginx!」が出る | ブラウザが古い画面を覚えている | Ctrl ＋ F5 |
+| デプロイで `set: command not found` | PowerShell が、EC2 に渡す文字の先頭に目に見えない印（BOM）を付けた | スクリプトで取り除いている（済み） |
+| アプリが動かない | Spring Boot の起動に失敗した | EC2 で `sudo journalctl -u taskapp -n 100` を見る |
 | PowerShell で `-out=…` がエラー | PowerShell が `=` のあとを分けてしまう | `"-out=stage1.tfplan"` のように引用符でかこむ |
 
-## 8. Git に入れないもの
+## 9. Git に入れないもの
 
 | もの | 理由 |
 | --- | --- |
@@ -318,5 +380,6 @@ terraform destroy
 | `*.tfstate`・`*.tfplan` | 作ったものの記録。RDS のパスワードも入っている |
 | `terraform/.terraform/` | ダウンロードした部品 |
 | `~/.ssh/taskapp-aws`・`~/.aws/` | 鍵と認証情報（リポジトリの外にある） |
+| EC2 の `/etc/taskapp.env` | RDS のパスワード（EC2 の中にだけある） |
 
 `terraform/.terraform.lock.hcl`（プロバイダの版の固定）は Git に入れる。
