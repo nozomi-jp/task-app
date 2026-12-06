@@ -8,7 +8,7 @@
 | 段階 | 作るもの | 確かめること | 状態 |
 | --- | --- | --- | --- |
 | 1 | EC2 サーバー1台（Java 25・Nginx） | SSH で入れる、`java -version` が 25、ポート 80 で Nginx の初期画面 | 済み（2026-12-06） |
-| 2 | RDS（PostgreSQL） | EC2 からだけつながる | これから |
+| 2 | RDS（PostgreSQL 18.7） | EC2 からだけつながる、パソコンからはつながらない | 済み（2026-12-06） |
 | 3 | アプリを置く（デプロイ） | ブラウザでアプリが使える | これから |
 
 ---
@@ -156,9 +156,10 @@ VPC 10.0.0.0/16（シドニー）
 | `main.tf` | Terraform と AWS プロバイダの設定（シドニー） |
 | `variables.tf` | 変えられる値（地域、名前、サーバーの大きさ、家の住所、公開の鍵の場所） |
 | `vpc.tf` | VPC・インターネットゲートウェイ・パブリックサブネット2つ・ルートテーブル |
-| `security_groups.tf` | 22（SSH）・80（Nginx）・8080（Spring Boot）を、家の住所からだけ |
+| `security_groups.tf` | EC2：22（SSH）・80（Nginx）・8080（Spring Boot）を、家の住所からだけ。RDS：5432 を EC2 からだけ（段階2） |
 | `ec2.tf` | EC2 1台。起動時に Java 25（Amazon Corretto）と Nginx を入れる |
-| `outputs.tf` | サーバーの住所・SSH のコマンド・URL |
+| `outputs.tf` | サーバーの住所・SSH のコマンド・URL・RDS の住所・RDS のパスワード（画面には出さない） |
+| `rds.tf` | RDS（段階2）：パスワード・DB サブネットグループ・RDS 本体 |
 | `terraform.tfvars.example` | `terraform.tfvars` の見本 |
 
 サーバーの大きさは、無料プランで使えるものを AWS に聞いて決めた（講義の t2.micro は、このアカウントの一覧になかった）：
@@ -212,14 +213,83 @@ systemctl is-active nginx
 
 ---
 
-## 4. お金
+## 4. 段階2：RDS（PostgreSQL）
+
+### 4-1. 構成
+
+```
+自分の家 ──✕──→ RDS（外からの住所がないので、届かない）
+
+自分の家 ──22──→ EC2 ──5432──→ RDS（PostgreSQL 18.7）
+                  （EC2 の名札を持つサーバーからだけ通す）
+```
+
+| 作るもの | 中身 |
+| --- | --- |
+| パスワード（`random_password`） | Terraform が 24 文字を作る。tfstate にだけ残る（Git に入れない） |
+| DB サブネットグループ | RDS を置く区画のまとまり。段階1のサブネット2つ（RDS は、ちがう場所の区画を2つ以上必要とする） |
+| RDS 用のセキュリティグループ | 5432 番を、**EC2 のセキュリティグループを持つサーバーからだけ**通す。住所ではなく名札で許すので、EC2 の住所が変わっても直さなくてよい |
+| RDS 本体 | PostgreSQL 18.7（要件定義書 13.4 と同じ版）、db.t4g.micro、ディスク 20GB（暗号化）、1台、外からの住所なし（`publicly_accessible = false`）、自動バックアップなし（練習用） |
+
+版とサイズは、AWS に聞いて決めた：
+
+```
+aws rds describe-db-engine-versions --engine postgres --query "DBEngineVersions[].EngineVersion" --output text
+```
+
+講義の動画では、ユーザー名とパスワードを人が考えて `terraform.tfvars` に書いている。ここでは、パスワードを Terraform に作らせて、ファイルには書かない。パスワードを見るとき：
+
+```
+terraform output -raw db_password
+```
+
+### 4-2. 作る
+
+```
+terraform init -upgrade      # パスワードを作る部品（random）を足したので
+terraform plan -out=stage2.tfplan
+terraform apply stage2.tfplan
+```
+
+段階2では 5 個できる。RDS は作るのに 5〜10 分かかる。
+
+### 4-3. 確かめる
+
+EC2 に入って、PostgreSQL の道具（`psql`）を入れ、RDS につなぐ：
+
+```
+ssh -i $env:USERPROFILE\.ssh\taskapp-aws ec2-user@（EC2 の住所）
+sudo dnf install -y postgresql18
+psql -h（RDS の住所） -U taskboard -d taskboard
+```
+
+結果（2026-12-06）：
+
+| 確かめたこと | 結果 |
+| --- | --- |
+| EC2 から RDS へ | つながった（`psql 18.7`、データベース `taskboard`、ユーザー `taskboard`） |
+| パソコンから RDS の 5432 番へ | つながらない（RDS の住所は VPC の中の 10.0.x.x） |
+| `terraform plan` | No changes（設計図と AWS の中身が一致） |
+
+### 4-4. 途中で止めてしまったとき（`terraform import`）
+
+`apply` を途中で止めると、AWS では作られているのに、Terraform の記録（tfstate）にのっていないことがある。そのままだと `terraform destroy` でも消えず、お金がかかり続ける。
+
+1. AWS に何があるか見る：`terraform state list` と `aws rds describe-db-instances`
+2. 作成中なら、終わるまで待つ：`aws rds wait db-instance-available --db-instance-identifier taskapp-db`
+3. 記録に取りこむ：`terraform import aws_db_instance.main taskapp-db`
+4. `terraform plan` で差を見る。取りこんだ RDS はパスワードを読み出せないので、同じパスワードの設定し直しが出る。`apply` すると No changes になる
+
+---
+
+## 5. お金
 
 - このアカウントは無料プラン（2027-06-01 まで、クレジット 100 ドル）。使った分はクレジットから引かれる
 - 段階1でお金が減るのは、EC2 と、外から見える住所（パブリック IPv4）だけ。VPC・サブネット・ゲートウェイ・セキュリティグループは無料
 - 使わないときは、消す（下の 5）。設計図があるので、`terraform apply` でいつでも同じものを作り直せる
-- RDS（段階2）は EC2 よりクレジットの減りが速い
+- RDS（段階2）は EC2 よりクレジットの減りが速い（つけっぱなしで、月に十数ドルぶんくらいの見込み）。使わない日は消す
 
-## 5. 消す
+## 6. 消す
 
 ```
 cd terraform
@@ -229,21 +299,23 @@ terraform destroy
 
 `terraform destroy` は、設計図で作ったものを**全部**消す。消す前に、何が消えるかの一覧を必ず確かめる。
 
-## 6. 困ったとき
+## 7. 困ったとき
 
 | 症状 | 原因 | 直し方 |
 | --- | --- | --- |
 | `Your session has expired` | `aws login` の期限切れ | `aws login --region ap-southeast-2` |
 | SSH やブラウザでつながらなくなった | 家のネットの住所が変わった（ルーターの再起動など） | `terraform.tfvars` の `my_ip` を書き換えて `terraform plan` → `apply` |
 | `aws login` で地域のエラー | プロジェクトの地域とちがう | `--region ap-southeast-2` を付ける |
+| `plan` で、変えていない EC2 の `user_data` が変わると出る | `.tf` ファイルの改行が CRLF（Windows 式）になった | `.gitattributes` で `*.tf` を LF に固定する（済み）。そのまま `apply` すると EC2 が再起動して住所が変わる |
+| `apply` を途中で止めた | 記録にのっていないものがある | 4-4 の `terraform import` |
 | PowerShell で `-out=…` がエラー | PowerShell が `=` のあとを分けてしまう | `"-out=stage1.tfplan"` のように引用符でかこむ |
 
-## 7. Git に入れないもの
+## 8. Git に入れないもの
 
 | もの | 理由 |
 | --- | --- |
 | `terraform/terraform.tfvars` | 家のネットの住所 |
-| `*.tfstate`・`*.tfplan` | 作ったものの記録。段階2からはデータベースのパスワードも入る |
+| `*.tfstate`・`*.tfplan` | 作ったものの記録。RDS のパスワードも入っている |
 | `terraform/.terraform/` | ダウンロードした部品 |
 | `~/.ssh/taskapp-aws`・`~/.aws/` | 鍵と認証情報（リポジトリの外にある） |
 

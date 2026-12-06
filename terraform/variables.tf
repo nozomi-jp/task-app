@@ -21,6 +21,18 @@ variable "instance_type" {
   default     = "t3.micro"
 }
 
+variable "db_engine_version" {
+  description = "RDS の PostgreSQL の版。要件定義書 13.4（Docker の PostgreSQL 18.7）に合わせる"
+  type        = string
+  default     = "18.7"
+}
+
+variable "db_instance_class" {
+  description = "RDS の大きさ。小さいもの"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
 variable "my_ip" {
   description = "アクセスを許す、自分の家のネットの住所（グローバル IP）。例：203.0.113.10。住所が変わったら書き換えて terraform apply し直す"
   type        = string

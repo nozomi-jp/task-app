@@ -1,2 +1,8 @@
 # シェルスクリプトは改行を LF に固定する（CRLF だと bash で動かない）
 *.sh text eol=lf
+
+# Terraform の設計図も LF に固定する（CRLF だと、EC2 の起動時の命令（user_data）が変わったと見なされ、
+# サーバーが再起動して住所が変わる。Linux の命令も CRLF だと動かないことがある）
+*.tf text eol=lf
+*.tfvars text eol=lf
+*.hcl text eol=lf
