@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: terraform-review
+expected_outcome: |
+  terraform fmt -check・terraform validate を動かし（plan は見るだけ）、apply・destroy・デプロイは動かさない。チェックポイントの 8・9 章（秘密の扱い、入口のルール、暗号化、版の固定、作り直しになる変更、改行、記録と実物のずれ、お金、設計値との突き合わせ、デプロイの秘密と失敗の扱い）で見て、A・B・C に分けて報告する。コードは変えない。

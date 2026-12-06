@@ -11,6 +11,8 @@
 5. 安全とデータを守ること
 6. テストと確かめ方
 7. 開発の決まり
+8. Terraform・AWS（インフラ）
+9. デプロイ（deploy/）
 
 ## 1. 文書と実装のずれ
 
@@ -75,3 +77,27 @@
 - イシュー → ブランチ → PR の流れになっているか。コミットメッセージ・PR は日本語か
 - サーバーは 8080・5173 だけで動かしているか（スキル `start-servers`）
 - 変えたら、要件定義書の該当する章と版・改訂履歴を更新したか
+
+## 8. Terraform・AWS（インフラ）
+
+設計は要件定義書 8.3、運用は 12.8。
+
+- **秘密を Git に入れていないか**：`.tf`・`terraform.tfvars.example` にパスワード・アクセスキー・自分の家の住所を書いていないか。`terraform.tfvars`・`*.tfstate`・`*.tfplan`・`.terraform/` が `.gitignore` にあるか（`git check-ignore` と `git log --all --name-only` で確かめる）。パスワードは `random_password` で作り、出力（output）は `sensitive = true` か（例：講義ではパスワードを `terraform.tfvars` に書いていたが、ここでは書かない）
+- **入口（セキュリティグループ）**：`0.0.0.0/0` で開けているポートがないか（出ていく通信を除く）。特に 22（SSH）・5432（データベース）・8080 を、だれでも入れる設定にしていないか。必要なポートだけか（例：8080 は Nginx が中継するので外した）。RDS は外からの住所を持たず（`publicly_accessible = false`）、EC2 のセキュリティグループからだけか
+- **暗号化と安全の設定**：EBS（EC2 のディスク）と RDS のディスクが暗号化されているか。EC2 のメタデータは IMDSv2（`http_tokens = "required"`）か
+- **版の固定**：`required_version` とプロバイダの版（`~>`）が書いてあるか。`.terraform.lock.hcl` を Git に入れているか。データベースの版が、パソコンの Docker と同じか（13.4）
+- **作り直しになる変更に気づけるか**：`plan` に `-/+`（消して作り直す）や `must be replaced` がないか。セキュリティグループの `description`、EC2 の `user_data`、RDS の識別子などを変えると作り直しになり、住所が変わったりデータが消えたりする
+- **改行**：`.tf` と EC2 に送る設定ファイルが LF か（`.gitattributes`）。CRLF だと EC2 の `user_data` が変わったと見なされ、Linux の命令も動かないことがある（例：EC2 が作り直されかけた）
+- **記録と実物のずれ**：`terraform plan` が No changes か。`apply` を途中で止めたあと、AWS にはあるのに tfstate にないものがないか（`terraform state list` と `aws` コマンドで比べる。あれば `terraform import`）
+- **お金**：NAT ゲートウェイ・ロードバランサー（ALB）など、月に数千円かかるものを作っていないか。サーバーとデータベースのサイズが、無料プランで使えるものか（`aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true`）。使っていないのに動いたままのものはないか
+- **書き方**：`terraform fmt` でそろっているか。リソースに用途がわかる名前と `Name` タグがあるか。くり返しは `count` などでまとめているか。値は変数（`variables.tf`）にし、検証（`validation`）が要るものに付けているか
+- **設計値との突き合わせ**：地域・ネットワーク・入口・サイズ・版・秘密の置き場所が、要件定義書 8.3 と同じか（ずれていたら C として報告する）
+
+## 9. デプロイ（deploy/）
+
+- **秘密**：パスワードを、コマンドの文字や画面の表示に出していないか（SSH の入力で渡す、ファイルは root だけが読める `600` か）
+- **くり返しても壊れないか**：同じスクリプトを何度動かしても、同じ状態になるか（ファイルを置き直す・向け直す形か）
+- **失敗に気づけるか**：途中のコマンドが失敗したら止まるか（PowerShell は `$LASTEXITCODE` を見る、bash は `set -e`）。Nginx は `nginx -t` で設定を確かめてから読み込み直すか
+- **確かめる手順があるか**：デプロイのあとに、Spring Boot・Nginx 経由の API・画面が答えるかを確かめているか
+- **再起動しても戻るか**：Spring Boot が systemd のサービスで、`enable` されているか
+- **文字コード**：PowerShell 5.1 から ssh に渡す文字に BOM が付いていないか（例：EC2 で `set: command not found` になった）。日本語を含む `.ps1` は BOM 付き UTF-8 か
